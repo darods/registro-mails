@@ -11,15 +11,19 @@ import (
 	"strings"
 )
 
-// sube directo informacion json a zincsearch
+// writeDirect posts one JSON document to ZincSearch.
 func writeDirect(jsonStr []byte, database string) {
-	req, err := http.NewRequest("POST", "http://localhost:4080/api/"+database+"/_doc", strings.NewReader(string(jsonStr)))
+	baseURL, user, password, err := ZincConfig()
 	if err != nil {
 		log.Fatal(err)
 	}
-	req.SetBasicAuth("admin", "Complexpass#123")
+
+	req, err := http.NewRequest("POST", baseURL+"/api/"+database+"/_doc", strings.NewReader(string(jsonStr)))
+	if err != nil {
+		log.Fatal(err)
+	}
+	req.SetBasicAuth(user, password)
 	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("User-Agent", "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_4) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/81.0.4044.138 Safari/537.36")
 
 	resp, err := http.DefaultClient.Do(req)
 	if err != nil {
@@ -92,49 +96,3 @@ func UploadFile(path string, database string) {
 	writeDirect(jsonStr, database)
 
 }
-
-/*
-func insertData(filename string) {
-	app := "curl"
-	arg0 := "http://localhost:4080/api/_bulk"
-	arg1 := "-i"
-	arg2 := "-u"
-	arg3 := "admin:Complexpass#123"
-	arg4 := "--data-binary"
-	arg5 := "@" + filename
-
-	cmd := exec.Command(app, arg0, arg1, arg2, arg3, arg4, arg5)
-	stdout, err := cmd.Output()
-	if err != nil {
-		fmt.Println(err)
-	}
-	fmt.Println(string(stdout))
-	fmt.Println(filename + " insertado con exito")
-
-	deleteFile(filename)
-
-}
-
-func writeNDJson(filename string, jsonStr []byte) {
-	dataInfo := "{ \"index\" : { \"_index\" : \"emails_2\" } } "
-	f, err := os.OpenFile(filename, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0644)
-	if err != nil {
-		log.Println(err)
-	}
-	defer f.Close()
-	if _, err := f.WriteString(dataInfo + "\n"); err != nil {
-		log.Println(err)
-	}
-	if _, err := f.Write(jsonStr); err != nil {
-		log.Println(err)
-	}
-}
-
-
-func deleteFile(filename string) {
-	e := os.Remove(filename)
-	if e != nil {
-		log.Fatal(e)
-	}
-}
-*/

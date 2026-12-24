@@ -6,55 +6,117 @@ import (
 	"io"
 	"log"
 	"net/http"
+	"strconv"
 	"strings"
 	"time"
 )
 
+type zincMatchQuery struct {
+	SearchType string `json:"search_type"`
+	Query      struct {
+		Term      string `json:"term"`
+		StartTime string `json:"start_time"`
+		EndTime   string `json:"end_time"`
+	} `json:"query"`
+	From       int           `json:"from"`
+	MaxResults int           `json:"max_results"`
+	Source     []interface{} `json:"_source"`
+}
+
 func GetZincSearch(w http.ResponseWriter, r *http.Request) {
-	term := r.URL.Query().Get("term")
-	from := r.URL.Query().Get("from")
-	to := r.URL.Query().Get("to")
-	query := `{
-        "search_type": "match",
-        "query":
-        {
-            "term": "` + term + `",
-            "start_time": "2022-10-01T14:28:31.894Z",
-            "end_time": "2022-11-24T15:28:31.894Z"
-        },
-        "from": ` + from + `,
-        "max_results": ` + to + `,
-        "_source": []
-    }`
-	req, err := http.NewRequest("POST", "http://localhost:4080/api/emails3/_search", strings.NewReader(query))
+	baseURL, user, password, index, searchStart, searchEnd, err := ZincConfig()
 	if err != nil {
-		log.Fatal(err)
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
 	}
-	req.SetBasicAuth("admin", "Complexpass#123")
+
+	term := r.URL.Query().Get("term")
+	from, err := parseNonNegativeInt(r.URL.Query().Get("from"), 0)
+	if err != nil {
+		http.Error(w, "from must be a non-negative integer", http.StatusBadRequest)
+		return
+	}
+	maxResults, err := parseNonNegativeInt(r.URL.Query().Get("to"), 20)
+	if err != nil {
+		http.Error(w, "to must be a non-negative integer", http.StatusBadRequest)
+		return
+	}
+
+	payload := zincMatchQuery{
+		SearchType: "match",
+		From:       from,
+		MaxResults: maxResults,
+		Source:     []interface{}{},
+	}
+	payload.Query.Term = term
+	payload.Query.StartTime = searchStart
+	payload.Query.EndTime = searchEnd
+
+	query, err := json.Marshal(payload)
+	if err != nil {
+		http.Error(w, "failed to encode search query", http.StatusInternalServerError)
+		return
+	}
+
+	req, err := http.NewRequest("POST", baseURL+"/api/"+index+"/_search", strings.NewReader(string(query)))
+	if err != nil {
+		http.Error(w, "failed to create ZincSearch request", http.StatusInternalServerError)
+		return
+	}
+	req.SetBasicAuth(user, password)
 	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("User-Agent", "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_4) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/81.0.4044.138 Safari/537.36")
 
 	resp, err := http.DefaultClient.Do(req)
 	if err != nil {
-		log.Fatal(err)
+		http.Error(w, "ZincSearch request failed", http.StatusBadGateway)
+		return
 	}
 	defer resp.Body.Close()
 	log.Println(resp.StatusCode)
 	body, err := io.ReadAll(resp.Body)
 	if err != nil {
-		log.Fatal(err)
+		http.Error(w, "failed to read ZincSearch response", http.StatusBadGateway)
+		return
 	}
+
 	w.Header().Set("Content-Type", "application/json")
+	// ZincSearch 0.4 returns HTTP 500 with an empty body when `from` is past
+	// the last hit. Treat that as an empty page so the UI can page cleanly.
+	if resp.StatusCode != http.StatusOK || len(body) == 0 {
+		if from > 0 {
+			json.NewEncoder(w).Encode([]interface{}{})
+			return
+		}
+		http.Error(w, "ZincSearch search failed", http.StatusBadGateway)
+		return
+	}
+
 	var result Response
-	if err := json.Unmarshal(body, &result); err != nil { // Parse []byte to the go struct pointer
+	if err := json.Unmarshal(body, &result); err != nil {
 		fmt.Println("Can not unmarshal JSON")
+		http.Error(w, "failed to parse ZincSearch response", http.StatusBadGateway)
+		return
+	}
+	if result.Hits.Hits == nil {
+		json.NewEncoder(w).Encode([]interface{}{})
+		return
 	}
 	json.NewEncoder(w).Encode(result.Hits.Hits)
-
 }
 
-//https://dev.to/billylkc/parse-json-api-response-in-go-10ng
-//https://mholt.github.io/json-to-go/
+func parseNonNegativeInt(raw string, fallback int) (int, error) {
+	if strings.TrimSpace(raw) == "" {
+		return fallback, nil
+	}
+	n, err := strconv.Atoi(raw)
+	if err != nil || n < 0 {
+		return 0, fmt.Errorf("invalid integer")
+	}
+	return n, nil
+}
+
+// https://dev.to/billylkc/parse-json-api-response-in-go-10ng
+// https://mholt.github.io/json-to-go/
 type Response struct {
 	Took     int  `json:"took"`
 	TimedOut bool `json:"timed_out"`
