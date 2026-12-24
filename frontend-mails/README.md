@@ -1,24 +1,10 @@
 # frontend-mails
 
-## Project setup
-```
-npm install
-```
+Vue 3 UI for `registro-mails`. Setup and runtime notes live in the repository root README.
 
-### Compiles and hot-reloads for development
-```
+```bash
+npm install
 npm run serve
 ```
 
-### Compiles and minifies for production
-```
-npm run build
-```
-
-### Lints and fixes files
-```
-npm run lint
-```
-
-### Customize configuration
-See [Configuration Reference](https://cli.vuejs.org/config/).
+The dev server listens on port 3000 and calls the search API at `http://localhost:8081`.
