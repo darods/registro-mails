@@ -7,3 +7,8 @@ data.ndjson
 test.json
 *.pdf
 files*
+
+# local secrets and environment
+.env
+.env.local
+.env.*.local

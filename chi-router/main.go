@@ -11,6 +11,11 @@ import (
 )
 
 func main() {
+	cmd.LoadDotEnv()
+	if _, _, _, _, _, _, err := cmd.ZincConfig(); err != nil {
+		log.Fatal(err)
+	}
+
 	port := "8081"
 
 	if fromEnv := os.Getenv("PORT"); fromEnv != "" {

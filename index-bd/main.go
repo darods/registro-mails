@@ -28,6 +28,11 @@ func uploadPararell(wg *sync.WaitGroup, path string, databse string) {
 }
 
 func main() {
+	functions.LoadDotEnv()
+	if _, _, _, err := functions.ZincConfig(); err != nil {
+		log.Fatal(err)
+	}
+
 	parser := argparse.NewParser("print", "Prints provided string to stdout")
 	var input *string = parser.String("i", "input", &argparse.Options{Required: true, Help: "input dir"})
 	var database *string = parser.String("d", "database", &argparse.Options{Required: true, Help: "database"})
@@ -35,9 +40,8 @@ func main() {
 	// Parse input
 	err := parser.Parse(os.Args)
 	if err != nil {
-		// In case of error print error and print usage
-		// This can also be done by passing -h or --help flags
 		fmt.Print(parser.Usage(err))
+		os.Exit(1)
 	}
 	// Finally print the collected string
 

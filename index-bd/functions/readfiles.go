@@ -8,7 +8,6 @@ import (
 	"log"
 	"os"
 	"path/filepath"
-	"runtime"
 )
 
 // escribe un archivo de texto todas las rutas encontradas en una carpeta
@@ -40,7 +39,7 @@ func readfiles(path string) {
 	}
 }
 
-//cuenta lineas escritas que tiene un archivo
+// cuenta lineas escritas que tiene un archivo
 func lineCounter(r io.Reader) (int, error) {
 
 	var count int
@@ -71,7 +70,7 @@ func lineCounter(r io.Reader) (int, error) {
 	return count, nil
 }
 
-//copia un intervalo de lineas de un archivo a otro
+// copia un intervalo de lineas de un archivo a otro
 func copyLines(fname string, from, to int, newFile string) {
 	new_file, err := os.Create(newFile)
 	if err != nil {
@@ -82,6 +81,10 @@ func copyLines(fname string, from, to int, newFile string) {
 		log.Fatal(err)
 	}
 	defer f.Close()
+	defer new_file.Close()
+	if from > to {
+		return
+	}
 	n := 0
 	scanner := bufio.NewScanner(f)
 	for scanner.Scan() {
@@ -100,22 +103,35 @@ func copyLines(fname string, from, to int, newFile string) {
 
 }
 
-// obtiene intarvalos en los que divide la cantidad total de archivos para utilizar los
-// 4 nucleos que tiene mi computador
-func getSlices(nlines int) []int {
-	numCpu := runtime.NumCPU()
-	var slices [5]int
-	slices[0] = 0
-	division := nlines / (numCpu + 1)
-	for i := 1; i < numCpu+1; i++ {
-		if i+1 < numCpu {
-			slices[i] = division * (i + 1)
-		} else {
-			slices[i] = (division * (i + 1)) + (nlines % (numCpu + 1))
-		}
-
+// splitRanges divides n lines into `parts` contiguous 1-based inclusive ranges.
+// Empty shards use from > to so copyLines writes an empty file.
+func splitRanges(n, parts int) [][2]int {
+	ranges := make([][2]int, parts)
+	if parts <= 0 {
+		return ranges
 	}
-	return slices[:]
+	if n <= 0 {
+		for i := 0; i < parts; i++ {
+			ranges[i] = [2]int{1, 0}
+		}
+		return ranges
+	}
+	base := n / parts
+	rem := n % parts
+	start := 1
+	for i := 0; i < parts; i++ {
+		size := base
+		if i < rem {
+			size++
+		}
+		if size == 0 {
+			ranges[i] = [2]int{1, 0}
+			continue
+		}
+		ranges[i] = [2]int{start, start + size - 1}
+		start += size
+	}
+	return ranges
 }
 
 // crea los archivos con las rutas a ser procesadas por cada uno de los nucleos
@@ -130,17 +146,17 @@ func MakeFiles(path string) {
 	if err2 != nil {
 		fmt.Println(err)
 	}
-	fmt.Println("lineas: %i", lines)
-	slices := getSlices(lines)
-	fmt.Println(slices)
+	fmt.Println("lineas:", lines)
+	ranges := splitRanges(lines, 4)
+	fmt.Println(ranges)
 	var filenames [4]string
 	filenames[0] = "files1.txt"
 	filenames[1] = "files2.txt"
 	filenames[2] = "files3.txt"
 	filenames[3] = "files4.txt"
 	for i := 0; i < 4; i++ {
-		fmt.Println("slice: [", slices[i], " : ", slices[i+1]-1, "], filename: ", filenames[i])
-		copyLines("files.txt", slices[i], slices[i+1]-1, filenames[i])
+		fmt.Println("slice: [", ranges[i][0], " : ", ranges[i][1], "], filename: ", filenames[i])
+		copyLines("files.txt", ranges[i][0], ranges[i][1], filenames[i])
 	}
 
 }
